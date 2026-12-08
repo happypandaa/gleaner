@@ -1,6 +1,6 @@
 # 拾闻数据库约定
 
-数据库为应用根目录的 `data/main.sqlite`，附件根目录为 `data/attachments/`。当前 `schema_version` 是 **2**。建表和升级的可执行定义在 [`app/schema.js`](../app/schema.js)，由 [`app/db.js`](../app/db.js) 在应用首次打开时通过熊猫小抽屉 SDK 原子执行。
+数据库为应用根目录的 `data/main.sqlite`，附件根目录为 `data/attachments/`。当前 `schema_version` 是 **3**。建表和升级的可执行定义在 [`app/schema.js`](../app/schema.js)，由 [`app/db.js`](../app/db.js) 在应用首次打开时通过熊猫小抽屉 SDK 原子执行。
 
 本文是 AI 日常运行时的表结构依据；更新流程和禁止事项见根目录 [`AGENTS.md`](../AGENTS.md)。数据库或表不存在时，先让用户在熊猫小抽屉里打开拾闻，不要自行初始化。
 
@@ -18,7 +18,7 @@
 | 列 | 类型及约束 | 含义 |
 | --- | --- | --- |
 | `key` | TEXT PRIMARY KEY NOT NULL | 当前使用 `schema_version` |
-| `value` | TEXT NOT NULL | 当前版本值为字符串 `2` |
+| `value` | TEXT NOT NULL | 当前版本值为字符串 `3` |
 
 程序按迁移版本顺序执行，成功后在同一事务里更新版本号。读取到高于应用支持的版本时停止初始化并提示更新应用，不能降级、清库或重新建库。
 
@@ -93,7 +93,8 @@
 | `started_at` | TEXT NOT NULL | 开始时间 |
 | `finished_at` | TEXT，可空 | 结束时间 |
 | `agent` | TEXT，可空 | AI 工具名称，例如 `Codex` |
-| `trigger` | TEXT NOT NULL，默认 `manual` | 仅限 `setup`（第一次设置试跑）、`manual`（用户叫 AI 更新） |
+| `trigger` | TEXT NOT NULL，默认 `manual` | 仅限 `setup`（第一次设置试跑）、`manual`（用户叫 AI 更新，或定时任务触发） |
+| `scheduled` | INTEGER NOT NULL，默认 0，限 0/1 | 1 表示由 AI 工具里的定时任务触发，此时 `trigger` 填 `manual`；「记录」页显示为「定时」（版本 3 新增） |
 | `status` | TEXT NOT NULL，默认 `running` | 仅限 `running`、`done`、`partial`、`failed` |
 | `added` | INTEGER NOT NULL，默认 0，非负 | 真正新增的内容数 |
 | `skipped` | INTEGER NOT NULL，默认 0，非负 | 因链接重复等跳过的条数 |

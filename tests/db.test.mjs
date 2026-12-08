@@ -67,7 +67,7 @@ test('initialization creates the complete version once and preserves existing co
   await db.init();
   const tables = await db.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
   assert.deepEqual(tables.map(row => row.name), ['items', 'learned', 'meta', 'requests', 'runs', 'topics']);
-  assert.equal((await db.query("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value, '2');
+  assert.equal((await db.query("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value, '3');
   const saved = await topic();
   await insertItem({ topic_id: saved.id });
   await db.init();
@@ -82,7 +82,7 @@ test('version 1 databases upgrade in place and keep their topics as app-edited',
   await db.execute("INSERT INTO meta(key, value) VALUES ('schema_version', '1')");
   await db.execute("INSERT INTO topics(name, description) VALUES ('车价', '关注降价')");
   await db.init();
-  assert.equal((await db.query("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value, '2');
+  assert.equal((await db.query("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value, '3');
   const [kept] = await db.topics();
   assert.equal(kept.name, '车价');
   assert.equal(kept.updated_by, 'app');
@@ -117,9 +117,9 @@ test('failed initialization rolls back every schema statement and version marker
 
 test('newer database versions are rejected without changing their data', async () => {
   await db.init();
-  await db.execute("UPDATE meta SET value = '3' WHERE key = 'schema_version'");
-  await assert.rejects(db.init(), /表结构版本是 3/);
-  assert.equal((await db.query("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value, '3');
+  await db.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'");
+  await assert.rejects(db.init(), /表结构版本是 4/);
+  assert.equal((await db.query("SELECT value FROM meta WHERE key = 'schema_version'"))[0].value, '4');
 });
 
 test('user changes stay in user columns and duplicate AI inserts preserve them', async () => {
@@ -349,4 +349,18 @@ test('a favorite saved after candidate lookup wins before image cleanup claims i
   assert.deepEqual(removed, []);
   assert.equal((await db.item(original.id)).image_path, original.image_path);
   assert.equal((await db.item(original.id)).is_starred, 1);
+});
+
+test('version 2 databases gain the scheduled flag on runs without touching existing runs', async () => {
+  const { migrations } = await import('../app/schema.js');
+  for (const migration of migrations.slice(0, 2)) for (const sql of migration.statements) await db.execute(sql);
+  await db.execute("INSERT INTO meta(key, value) VALUES ('schema_version', '2')");
+  await db.execute("INSERT INTO runs(started_at, trigger, status) VALUES ('2026-11-27T06:32:50.000Z', 'setup', 'done')");
+  await db.init();
+  const [run] = await db.runs();
+  assert.equal(run.trigger, 'setup');
+  assert.equal(run.scheduled, 0);
+  await db.execute("INSERT INTO runs(started_at, trigger, scheduled) VALUES ('2026-12-09T00:00:00.000Z', 'manual', 1)");
+  assert.equal((await db.latestRun()).scheduled, 1);
+  await assert.rejects(db.execute("UPDATE runs SET scheduled = 2 WHERE id = ?", [run.id]), /CHECK/);
 });

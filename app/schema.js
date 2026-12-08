@@ -1,5 +1,5 @@
 // One statement per entry: the platform owns the enclosing transaction.
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const migrations = [{
   version: 1,
@@ -89,5 +89,12 @@ export const migrations = [{
   version: 2,
   statements: [
     `ALTER TABLE topics ADD COLUMN updated_by TEXT NOT NULL DEFAULT 'app' CHECK (updated_by IN ('app', 'agent'))`,
+  ],
+}, {
+  // Runs started by a scheduled task in the user's AI tool. trigger keeps its old values
+  // (a CHECK constraint cannot be widened without rebuilding the table), so this is a separate flag.
+  version: 3,
+  statements: [
+    `ALTER TABLE runs ADD COLUMN scheduled INTEGER NOT NULL DEFAULT 0 CHECK (scheduled IN (0, 1))`,
   ],
 }];
