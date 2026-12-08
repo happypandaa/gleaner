@@ -179,6 +179,14 @@ function briefingStatus(latest, run, today) {
   if (latest.added > 0) return lastUpdate(latest, latest);
   return {text:`${relative(checkedAt)} 已检查 · 暂无新增`,tone:'ok',detail:latest.message};
 }
+// Scheduled tasks only run while the computer and the AI tool are on, and missed runs are not
+// made up, so an out-of-date briefing offers a one-click update instead.
+function needsUpdate(latest, today) {
+  if (!latest) return false;
+  if (latest.status === 'running') return false;
+  if (latest.status === 'failed') return true;
+  return day(latest.finished_at || latest.started_at) !== today;
+}
 function todayHeader(run, stats, latest) {
   const today=day();
   const completedAt=run?.finished_at || run?.started_at;
@@ -189,6 +197,7 @@ function todayHeader(run, stats, latest) {
     ${run?`<button class="btn" data-mark-read ${Number(stats.unread)===0?'disabled':''}>${icon('check')}全部标为已读</button>`:''}
     <div class="today-update">
       ${status?`<a class="today-update-status" href="#records"${status.detail?` title="${esc(status.detail)}"`:''}><span class="dot ${esc(status.tone)}" aria-hidden="true"></span>${esc(status.text)}</a>`:''}
+      ${needsUpdate(latest,today)?`<button class="btn primary" data-open-ai-update title="让你的 AI 按拾闻的规则更新一次">让 AI 更新</button>`:''}
       <button class="btn" data-refresh aria-label="${reload}" title="${reload}">${icon('refresh')}重新载入</button>
     </div>
   </div></header>`;
@@ -285,7 +294,7 @@ function bindContent(root,current,run) {
     const itemId=current.id,kind=el.dataset.request,dialog=document.querySelector('#request-dialog');
     dialog.querySelector('#request-title').textContent=kind==='deep_dive'?'让 AI 深入了解':'让 AI 找类似的';
     dialog.querySelector('textarea').value='';dialog.returnValue='';
-    dialog.onclose=()=>{if(dialog.returnValue==='submit')action(el,async()=>{await db.request(itemId,kind,dialog.querySelector('textarea').value.trim());notify('已记下。下次在 AI 对话里说“更新简报”时，AI 会处理');await render();});};
+    dialog.onclose=()=>{if(dialog.returnValue==='submit')action(el,async()=>{await db.request(itemId,kind,dialog.querySelector('textarea').value.trim());notify('已记下。下次更新简报时，AI 会处理');await render();});};
     dialog.showModal();
   });
   if(topics)return bindTopicChips(topics,topicId=>update({topicId}));
@@ -375,6 +384,7 @@ async function boot() {
 }
 document.addEventListener('click',e=>{const guide=e.target.closest('[data-ai-guide]');if(guide){e.preventDefault();openGuide(app);}
   if(e.target.closest('[data-open-ai-start]'))openAi(prompts.start(app));
+  if(e.target.closest('[data-open-ai-update]'))canOpenAi()?openAi(prompts.update(app)):copy(prompts.update(app)).then(()=>notify('已复制，请在你的 AI 工具里粘贴发送'),()=>notify('暂时无法复制，请选中文字后手动复制','bad'));
   if(e.target.closest('[data-copy-start]'))copy(prompts.start(app)).then(()=>notify('已复制，请在你的 AI 工具里粘贴发送'),()=>notify('暂时无法复制，请选中文字后手动复制','bad'));});
 document.querySelector('.nav').addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link){e.preventDefault();navigate(link.hash.slice(1));}});
 main.addEventListener('click',e=>{const link=e.target.closest('a[href^="#"]');if(link){e.preventDefault();navigate(link.hash.slice(1));}});
