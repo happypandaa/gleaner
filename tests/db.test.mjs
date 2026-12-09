@@ -364,3 +364,25 @@ test('version 2 databases gain the scheduled flag on runs without touching exist
   assert.equal((await db.latestRun()).scheduled, 1);
   await assert.rejects(db.execute("UPDATE runs SET scheduled = 2 WHERE id = ?", [run.id]), /CHECK/);
 });
+
+test('the briefing keeps each topic on its own latest batch', async () => {
+  await db.init();
+  const github = await topic({ name: 'GitHub' });
+  const news = await topic({ name: '要闻' });
+  const first = await run({ started_at: '2026-11-27T08:00:00+08:00' });
+  const second = await run({ started_at: '2026-12-09T08:00:00+08:00', trigger: 'manual' });
+  await insertItem({ url: 'https://example.com/g1', topic_id: github.id, run_id: first.id });
+  await insertItem({ url: 'https://example.com/n-old', topic_id: news.id, run_id: first.id });
+  await insertItem({ url: 'https://example.com/n1', topic_id: news.id, run_id: second.id });
+  await insertItem({ url: 'https://example.com/n2', topic_id: news.id, run_id: second.id });
+  const { items } = await db.listItems({ latestBatch: true });
+  assert.deepEqual(items.map(item => item.url).sort(), ['https://example.com/g1', 'https://example.com/n1', 'https://example.com/n2']);
+  const counts = await db.briefingTopics();
+  assert.equal(counts.find(row => row.topicId === github.id).total, 1);
+  assert.equal(counts.find(row => row.topicId === news.id).unread, 2);
+  await db.markBriefingRead(String(news.id));
+  assert.equal((await db.briefingTopics()).find(row => row.topicId === news.id).unread, 0);
+  assert.equal((await db.briefingTopics()).find(row => row.topicId === github.id).unread, 1);
+  const old = (await db.listItems({ search: '' })).items.find(item => item.url === 'https://example.com/n-old');
+  assert.equal(old.is_read, 0);
+});

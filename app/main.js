@@ -202,6 +202,18 @@ function todayHeader(run, stats, latest) {
     </div>
   </div></header>`;
 }
+// Topics are the user's own columns, so on the briefing they are the main navigation, not a filter.
+function topicTabs(topics, counts, selected, total, searching) {
+  const byTopic=new Map(counts.map(row=>[row.topicId==null?'deleted':String(row.topicId),row]));
+  const tabs=[{id:'',name:'全部',total:total.total,unread:total.unread},
+    ...topics.filter(t=>t.enabled||byTopic.has(String(t.id))).map(t=>({id:String(t.id),name:t.name,paused:!t.enabled,...(byTopic.get(String(t.id))||{total:0,unread:0})}))];
+  if(byTopic.has('deleted'))tabs.push({id:'deleted',name:'已删除的主题',...byTopic.get('deleted')});
+  const current=tabs.some(t=>t.id===String(selected||''))?String(selected||''):'';
+  return `<nav class="topic-tabs" aria-label="主题"><div class="topic-tabs-list" role="tablist">${tabs.map(t=>{
+    const on=t.id===current;
+    return `<button type="button" role="tab" class="topic-tab${t.total?'':' empty'}" data-topic-tab="${esc(t.id)}" aria-selected="${on}"${t.paused?' title="已暂停"':''}><span class="topic-tab-name">${esc(t.name)}</span><span class="topic-tab-count">${t.total}</span>${t.unread?`<span class="topic-tab-dot" title="${t.unread} 条未读" aria-label="${t.unread} 条未读"></span>`:''}</button>`;
+  }).join('')}</div><button type="button" class="topic-search-toggle${searching?' on':''}" data-search-toggle aria-label="${searching?'收起搜索':'搜索资讯'}" aria-pressed="${searching}">${icon('search')}</button></nav>`;
+}
 function searchField(value, placeholder, today=false) {
   return `<label class="search">${today?icon('search'):'<span aria-hidden="true">⌕</span>'}<input class="input" id="search" type="search" value="${esc(value)}" placeholder="${placeholder}" aria-label="${today?'搜索资讯':'搜索内容'}"></label>`;
 }
@@ -213,7 +225,7 @@ async function contentPage(topics, run, latest) {
   let result={items:[],total:0,invalidCount:0};
   if (!isToday || run) {
     for(let offset=0;offset<f.limit;offset+=50){
-      const chunk=await db.listItems({...f,limit:50,offset,runId:isToday?run?.id:undefined,status:favorites?'starred':f.status,searchScope:favorites?'favorites':undefined});
+      const chunk=await db.listItems({...f,limit:50,offset,latestBatch:isToday||undefined,status:favorites?'starred':f.status,searchScope:favorites?'favorites':undefined});
       result={...chunk,items:[...result.items,...chunk.items]};
       if(result.items.length>=chunk.total || chunk.items.length<50)break;
     }
@@ -223,8 +235,9 @@ async function contentPage(topics, run, latest) {
   const selected=state.selectedId ? await db.item(state.selectedId) : null;
   // Previewing the first article does not mark it as read.
   const preview=isToday&&window.innerWidth>760?result.items.find(item=>!item.is_dismissed):null;
-  const current=isToday&&selected?.run_id!==run?.id?preview:selected || preview;
-  const stats=isToday&&run?await db.briefingStats(run.id):{total:0,unread:0,deleted:0};
+  const current=isToday&&selected&&!result.items.some(item=>item.id===selected.id)?preview:selected || preview;
+  const counts=isToday&&run?await db.briefingTopics():[];
+  const stats=counts.reduce((sum,row)=>({total:sum.total+row.total,unread:sum.unread+row.unread,deleted:sum.deleted+(row.topicId==null?row.total:0)}),{total:0,unread:0,deleted:0});
   let html=isToday?todayHeader(run,stats,latest):titlebar(favorites?'收藏':'全部内容',`${result.total} 条`);
   if(!isToday) html+=`<section class="filter-panel card pad"><div class="filter-line">${searchField(f.search,favorites?'搜索收藏的标题和备注':'搜索标题、摘要、备注')}
     ${favorites?topicFilter(topics,f.topicId):''}
@@ -238,7 +251,7 @@ async function contentPage(topics, run, latest) {
   const filterTags=activeFilters.length?`<div class="active-filters">${activeFilters.map(([key,label])=>`<button class="filter-tag" data-clear="${key}">${esc(label)} ×</button>`).join('')}<button class="btn link" data-clear="all">清除全部</button><span class="muted small">${result.total} 条结果</span></div>`:'';
   if(!isToday)html+=filterTags;
   const noRun=isToday&&!run;
-  const emptyList=()=>empty(noRun?'还没有内容':'这里还没有内容',noRun?'拾闻的内容由你的 AI 收集。把下面这句话发给你的 AI，再告诉它你想关注什么。':favorites&&!activeFilters.length?'阅读时点一下收藏，把值得再看的内容留下。':'试试调整搜索词或筛选条件。');
+  const emptyList=()=>isToday&&!noRun&&f.topicId&&!f.search?empty('这个主题还没有内容','下次更新简报时，AI 会按这个主题去收集。'):empty(noRun?'还没有内容':'这里还没有内容',noRun?'拾闻的内容由你的 AI 收集。把下面这句话发给你的 AI，再告诉它你想关注什么。':favorites&&!activeFilters.length?'阅读时点一下收藏，把值得再看的内容留下。':'试试调整搜索词或筛选条件。');
   const bind=root=>bindContent(root,current,run);
   if(noRun) {
     html+=`<section class="card">${emptyList()}<div class="start-box"><pre class="prompt">${esc(prompts.start(app))}</pre><div class="guide-actions">${canOpenAi()?'<button class="btn primary small" data-open-ai-start>交给我的 AI</button><button class="btn small" data-copy-start>复制</button>':'<button class="btn primary small" data-copy-start>复制</button>'}<button class="btn link small" data-ai-guide="start">更多说明</button></div></div></section>`;
@@ -246,9 +259,10 @@ async function contentPage(topics, run, latest) {
   }
   const more=result.total>result.items.length?`<div class="load-more"><button class="btn" data-load-more>再加载 50 条</button><span class="muted small">已显示 ${result.items.length} / ${result.total}</span></div>`:'';
   if(!favorites && (isToday || result.items.length || current)) {
-    const choices=stats.deleted>0||f.topicId==='deleted'?[...topics,{id:'deleted',name:'已删除的主题'}]:topics;
+    const searching=Boolean(state.todaySearch||f.search);
+    if(isToday)html+=topicTabs(topics,counts,f.topicId,stats,searching);
     html+=`<div class="split today-split"><section class="card list-col today-list" aria-label="内容列表">
-      ${isToday?`<div class="today-filters">${searchField(f.search,'搜索资讯',true)}${renderTopicChips(choices,f.topicId)}</div>`:''}
+      ${isToday&&searching?`<div class="today-filters">${searchField(f.search,'搜索资讯',true)}</div>`:''}
       <div class="today-list-scroll" tabindex="0" role="region" aria-label="资讯条目">${result.items.length?groupItems(result.items,current?.id):emptyList()}${more}</div>
     </section>${await reader(current)}</div>`;
     return {html,bind};
@@ -279,7 +293,12 @@ function bindContent(root,current,run) {
   root.querySelectorAll('[data-day]').forEach(el=>el.onclick=()=>update({range:'custom',from:el.dataset.day,to:el.dataset.day}));
   root.querySelectorAll('[data-clear]').forEach(el=>el.onclick=()=>{const key=el.dataset.clear;return update(key==='all'?{search:'',topicId:'',status:'all',range:'',from:'',to:'',notesOnly:false}:key==='range'?{range:'',from:'',to:''}:{[key]:key==='status'?'all':key==='notesOnly'?false:''});});
   root.querySelector('[data-load-more]')?.addEventListener('click',()=>{f.limit+=50;render();});
-  root.querySelector('[data-mark-read]')?.addEventListener('click',e=>action(e.currentTarget,async()=>{await db.markRead(run.id);await render();}));
+  root.querySelector('[data-mark-read]')?.addEventListener('click',e=>action(e.currentTarget,async()=>{await db.markBriefingRead();await render();}));
+  root.querySelectorAll('[data-topic-tab]').forEach(el=>el.onclick=()=>update({topicId:el.dataset.topicTab}));
+  root.querySelector('[data-search-toggle]')?.addEventListener('click',async()=>{
+    if(state.todaySearch||f.search){state.todaySearch=false;if(f.search)await update({search:''});else await render();return;}
+    state.todaySearch=true;await render();main.querySelector('#search')?.focus();
+  });
   root.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>action(el,async()=>{const id=Number(el.dataset.open);await db.setItemUser(id,{is_read:1});state.selectedId=id;await render();if(window.innerWidth<=760)main.querySelector('#reader')?.scrollIntoView({block:'start'});}));
   root.querySelector('[data-close-reader]')?.addEventListener('click',()=>{state.selectedId=null;render();});
   root.querySelectorAll('[data-undo]').forEach(el=>el.onclick=()=>action(el,async()=>{await db.setItemUser(Number(el.dataset.undo),{is_dismissed:0,dismiss_reason:null});await render();}));

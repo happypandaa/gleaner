@@ -155,6 +155,28 @@ export async function setItemUser(id, input) {
   return item(id);
 }
 
+// The briefing shows, for every topic, the newest finished run that collected something for it,
+// so a topic that had nothing new in the latest run keeps its previous batch instead of vanishing.
+const latestBatch = `i.run_id = (SELECT i2.run_id FROM items i2 JOIN runs r ON r.id = i2.run_id
+  WHERE i2.topic_id IS i.topic_id AND r.status IN ('done', 'partial')
+  ORDER BY julianday(r.started_at) DESC, r.id DESC LIMIT 1)`;
+
+export async function briefingTopics() {
+  const rows = await query(`SELECT i.topic_id, COUNT(*) AS total,
+    COUNT(CASE WHEN i.is_read = 0 AND i.is_dismissed = 0 THEN 1 END) AS unread
+    FROM items i WHERE ${latestBatch} AND ${validItem} GROUP BY i.topic_id`, [], 1000);
+  return rows.map(row => ({ topicId: row.topic_id, total: Number(row.total), unread: Number(row.unread) }));
+}
+
+export function markBriefingRead(topicId = '') {
+  const params = [new Date().toISOString()];
+  let topic = '';
+  if (topicId === 'deleted') topic = ' AND i.topic_id IS NULL';
+  else if (topicId !== '' && topicId != null) { topic = ' AND i.topic_id = ?'; params.push(idValue(topicId)); }
+  return execute(`UPDATE items SET is_read = 1, user_updated_at = ?
+    WHERE id IN (SELECT i.id FROM items i WHERE i.is_read = 0 AND ${latestBatch}${topic})`, params);
+}
+
 export function markRead(runId) {
   return execute('UPDATE items SET is_read = 1, user_updated_at = ? WHERE run_id = ? AND is_read = 0', [new Date().toISOString(), idValue(runId)]);
 }
@@ -225,6 +247,7 @@ export async function listItems(filters = {}) {
   const where = [];
   const params = [];
   if (filters.runId != null) { where.push('i.run_id = ?'); params.push(idValue(filters.runId)); }
+  if (filters.latestBatch) where.push(latestBatch);
   if (filters.topicId === 'deleted') where.push('i.topic_id IS NULL');
   else if (filters.topicId != null && filters.topicId !== '') { where.push('i.topic_id = ?'); params.push(idValue(filters.topicId)); }
   if (filters.status === 'unread') where.push('i.is_read = 0 AND i.is_dismissed = 0');
@@ -248,7 +271,9 @@ export async function listItems(filters = {}) {
     COALESCE(SUM(CASE WHEN ${validItem} THEN 1 ELSE 0 END), 0) AS total,
     COALESCE(SUM(CASE WHEN ${validItem} THEN 0 ELSE 1 END), 0) AS invalid_count
     FROM items i WHERE ${conditions}`, params, 1))[0];
-  const order = filters.order === 'oldest' ? 'julianday(i.collected_at) ASC, i.id ASC'
+  // The briefing lists topics in the same order as its topic tabs.
+  const order = filters.latestBatch ? '(t.sort_order IS NULL), t.sort_order, t.id, julianday(i.collected_at) DESC, i.id DESC'
+    : filters.order === 'oldest' ? 'julianday(i.collected_at) ASC, i.id ASC'
     : filters.order === 'starred' ? 'julianday(i.starred_at) DESC, i.id DESC'
       : filters.order === 'published' ? 'julianday(COALESCE(i.published_at, i.collected_at)) DESC, i.id DESC'
         : 'julianday(i.collected_at) DESC, i.id DESC';

@@ -452,6 +452,102 @@ dialog .field{margin-top:16px}
   color: var(--muted);
 }
 
+/* Topic tabs: the user's topics are the briefing's main navigation. */
+.topic-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  min-width: 0;
+  margin-top: -6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.topic-tabs-list {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.topic-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+.topic-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: -1px;
+  padding: 8px 12px 11px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-3);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.topic-tab:hover {
+  color: var(--text);
+}
+
+.topic-tab[aria-selected="true"] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.topic-tab.empty {
+  color: var(--muted);
+}
+
+.topic-tab-count {
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: 10px;
+  background: var(--today-soft);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 19px;
+  text-align: center;
+}
+
+.topic-tab[aria-selected="true"] .topic-tab-count {
+  background: var(--text);
+  color: #fff;
+}
+
+.topic-tab-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.topic-search-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.topic-search-toggle:hover,
+.topic-search-toggle.on {
+  background: var(--today-soft);
+}
+
 .today-split {
   grid-template-columns: minmax(276px, 390fr) minmax(0, 818fr);
   gap: 24px;
