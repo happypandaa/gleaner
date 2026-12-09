@@ -78,8 +78,19 @@ function highlight(text, search) {
   while((index=value.toLocaleLowerCase().indexOf(q,start))>=0){out+=esc(value.slice(start,index))+`<mark>${esc(value.slice(index,index+q.length))}</mark>`;start=index+q.length;}
   return out+esc(value.slice(start));
 }
+// Image metadata lives in extra but is shown with the picture, not as a tag.
+const MEDIA_KEYS=new Set(['配图类型','配图来源']);
+function mediaCaption(item) {
+  const from=safeLink(item.extra?.['配图来源'] || '');
+  if(from){
+    let host='';
+    try{host=new URL(from).hostname.replace(/^www\./,'');}catch{}
+    if(host)return `配图来自 <a href="${esc(from)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a>`;
+  }
+  return item.extra?.['配图类型']==='截图'?'原文截图':'原文配图';
+}
 function extraTags(item, limit=3) {
-  return `<span class="extra">${Object.entries(item.extra || {}).filter(([key])=>key!=='配图类型').slice(0,limit).map(([key,value])=>`<span>${esc(key)} <b>${esc(value)}</b></span>`).join('')}</span>`;
+  return `<span class="extra">${Object.entries(item.extra || {}).filter(([key])=>!MEDIA_KEYS.has(key)).slice(0,limit).map(([key,value])=>`<span>${esc(key)} <b>${esc(value)}</b></span>`).join('')}</span>`;
 }
 function row(item, selectedId=state.selectedId) {
   if(item.is_dismissed && filters().status!=='dismissed') return `<div class="dismissed"><button class="dismissed-title" data-open="${item.id}">已忽略 · ${esc(item.title)}</button><button class="btn link" data-undo="${item.id}">撤销</button></div>`;
@@ -143,7 +154,7 @@ async function reader(item) {
   const researchActions=research('deep_dive','让 AI 深入了解')+research('similar','找类似的');
   const results=requests.map(r=>`<div class="request-result"><strong>${r.kind==='deep_dive'?'深入了解':'找类似的'} <span class="pill ${r.status==='failed'?'bad':r.status==='done'?'ok':'info'}">${r.status==='done'?'已完成':r.status==='failed'?'未完成':'等待 AI 处理'}</span></strong><p>${esc(r.result || r.text || 'AI 下次更新时会处理，完成后结果显示在这里。')}</p></div>`).join('');
   const media=briefingLayout?picture(item,'today-media-image'):'';
-  const mediaLabel=item.extra?.['配图类型']==='截图'?'原文截图':'原文配图';
+  const mediaLabel=mediaCaption(item);
   const actions=briefingLayout
     ? `${original}${copyLink}${dismiss}<span class="today-action-divider" aria-hidden="true"></span><div class="today-ai-actions">${researchActions}<small class="muted">下次更新简报时处理</small></div>`
     : `${starButton}${dismiss}${original}${copyLink}`;
