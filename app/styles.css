@@ -502,7 +502,7 @@ dialog .field{margin-top:16px}
   font-weight: 650;
 }
 
-.topic-tab.empty {
+.topic-tab.is-empty {
   color: var(--muted);
 }
 

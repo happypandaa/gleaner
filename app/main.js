@@ -222,7 +222,7 @@ function topicTabs(topics, counts, selected, total, searching) {
   const current=tabs.some(t=>t.id===String(selected||''))?String(selected||''):'';
   return `<nav class="topic-tabs" aria-label="主题"><div class="topic-tabs-list" role="tablist">${tabs.map(t=>{
     const on=t.id===current;
-    return `<button type="button" role="tab" class="topic-tab${t.total?'':' empty'}" data-topic-tab="${esc(t.id)}" aria-selected="${on}"${t.paused?' title="已暂停"':''}><span class="topic-tab-name">${esc(t.name)}</span><span class="topic-tab-count">${t.total}</span>${t.unread?`<span class="topic-tab-dot" title="${t.unread} 条未读" aria-label="${t.unread} 条未读"></span>`:''}</button>`;
+    return `<button type="button" role="tab" class="topic-tab${t.total?'':' is-empty'}" data-topic-tab="${esc(t.id)}" aria-selected="${on}"${t.paused?' title="已暂停"':''}><span class="topic-tab-name">${esc(t.name)}</span><span class="topic-tab-count">${t.total}</span>${t.unread?`<span class="topic-tab-dot" title="${t.unread} 条未读" aria-label="${t.unread} 条未读"></span>`:''}</button>`;
   }).join('')}</div><button type="button" class="topic-search-toggle${searching?' on':''}" data-search-toggle aria-label="${searching?'收起搜索':'搜索资讯'}" aria-pressed="${searching}">${icon('search')}</button></nav>`;
 }
 function searchField(value, placeholder, today=false) {
