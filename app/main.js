@@ -49,9 +49,15 @@ async function action(button, fn) {
 function filters() {
   return state.filters[state.page] ||= {search:'',topicId:'',status:'all',order:state.page==='favorites'?'starred':'newest',range:'',from:'',to:'',limit:50,notesOnly:false};
 }
+// GitHub publishes a cover image for every repository, so a project without a picture still gets one.
+function githubCover(url) {
+  const match=/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?(?:[?#].*)?$/.exec(String(url || ''));
+  return match ? `https://opengraph.githubassets.com/1/${match[1]}/${match[2]}` : '';
+}
 function picture(item, className='') {
-  if(!item.image_path && !item.image_url) return '';
-  return `<img class="${className}" data-image-id="${item.id}" data-image-path="${esc(item.image_path || '')}" data-image-url="${esc(item.image_url || '')}" alt="" hidden>`;
+  const remote=item.image_url || githubCover(item.url);
+  if(!item.image_path && !remote) return '';
+  return `<img class="${className}" data-image-id="${item.id}" data-image-path="${esc(item.image_path || '')}" data-image-url="${esc(remote)}" alt="" hidden>`;
 }
 function thumb(item, hero=false) {
   const source=String(item.source || '闻');
